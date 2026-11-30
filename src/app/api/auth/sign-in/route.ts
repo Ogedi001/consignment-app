@@ -42,7 +42,6 @@ export async function POST(request: Request) {
   const deviceName =
     request.headers.get("user-agent")?.slice(0, 255) || "Web browser";
 
-  console.log({ deviceKey, deviceName, identifier: body.identifier.trim() });
   try {
     const backendResponse = await fetch(loginUrl, {
       method: "POST",

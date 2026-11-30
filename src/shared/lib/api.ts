@@ -25,25 +25,50 @@ export async function api<T>(
   path: string,
   { body, headers, ...options }: ApiRequestOptions = {},
 ): Promise<T> {
+  const isBodyInit =
+    typeof body === "string" ||
+    body instanceof URLSearchParams ||
+    body instanceof FormData ||
+    body instanceof Blob ||
+    body instanceof ArrayBuffer ||
+    ArrayBuffer.isView(body);
+  const serializedBody = body === undefined
+    ? undefined
+    : isBodyInit
+      ? body as BodyInit
+      : JSON.stringify(body);
+
   const response = await fetch(path, {
     ...options,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: serializedBody,
     cache: "no-store",
     headers: {
       Accept: "application/json",
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(body === undefined || isBodyInit
+        ? {}
+        : { "Content-Type": "application/json" }),
       ...headers,
     },
   });
 
-  console.log({ response });
-
   const contentType = response.headers.get("content-type") ?? "";
-  const data: unknown = contentType.includes("application/json")
-    ? await response.json()
-    : await response.text();
+  const text = await response.text();
+  let data: unknown;
+  if (text) {
+    try {
+      data = contentType.includes("application/json") ? JSON.parse(text) : text;
+    } catch {
+      data = text;
+    }
+  }
 
-  if (!response.ok) {
+  const unsuccessfulEnvelope =
+    typeof data === "object" &&
+    data !== null &&
+    "success" in data &&
+    data.success === false;
+
+  if (!response.ok || unsuccessfulEnvelope) {
     const message = getApiErrorMessage(
       data,
       response.statusText || "Request failed",

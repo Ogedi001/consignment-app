@@ -129,6 +129,25 @@ export type ExactItemVersion = {
   media: MediaReference[];
   selectability: "SELECTABLE" | Record<string, string>;
 };
+export type CanonicalDraft = {
+  item_id: string;
+  version_id: string;
+  version_number: number;
+  status: "DRAFT";
+  category_id: string | null;
+  category_key: string | null;
+  title: string | null;
+  description: string | null;
+  item_condition: ItemCondition | null;
+  seller_sku: string | null;
+  unit_of_measure_code: string | null;
+  representation_schema_version: number;
+  representation_metadata: Record<string, unknown>;
+  attributes: AttributeValue[];
+  variant_dimensions: VariantDimension[];
+  variants: Variant[];
+  media: MediaReference[];
+};
 export type Draft = ExactItemVersion;
 export type CreateItemInput = {
   category_key: string;

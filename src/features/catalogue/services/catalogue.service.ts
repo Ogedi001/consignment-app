@@ -5,6 +5,7 @@ import type {
   AttributeDefinition,
   AttributeInput,
   CatalogueItem,
+  CanonicalDraft,
   Category,
   CreateItemInput,
   Draft,
@@ -39,19 +40,30 @@ const headers = (aggregateVersion: number) => ({
 type DraftMutationResponse = {
   item_id: string;
   aggregate_version: number;
-  draft: Pick<Draft, "version_id">;
+  draft: CanonicalDraft;
 };
-const cacheAggregateVersion = (
+const cacheDraftMutation = (
   client: ReturnType<typeof useQueryClient>,
   itemId: string,
-  versionId: string,
-  aggregateVersion: number,
-) =>
+  response: DraftMutationResponse,
+) => {
   client.setQueryData<ExactItemVersion>(
-    catalogueKeys.version(itemId, versionId),
+    catalogueKeys.version(itemId, response.draft.version_id),
     (current) =>
-      current ? { ...current, aggregate_version: aggregateVersion } : current,
+      current
+        ? {
+            ...current,
+            ...response.draft,
+            aggregate_version: response.aggregate_version,
+            item_status: current.item_status,
+            version_status: "DRAFT",
+            published_at: null,
+            superseded_at: null,
+            selectability: current.selectability,
+          }
+        : current,
   );
+};
 const refresh = (client: ReturnType<typeof useQueryClient>, itemId: string) =>
   Promise.all([
     client.invalidateQueries({ queryKey: catalogueKeys.item(itemId) }),
@@ -164,7 +176,7 @@ export function useSaveAttributes(itemId: string, versionId: string) {
         },
       ).then((r) => r.data),
     onSuccess: async (data) => {
-      cacheAggregateVersion(client, itemId, versionId, data.aggregate_version);
+      cacheDraftMutation(client, itemId, data);
       await refresh(client, itemId);
     },
   });
@@ -185,7 +197,7 @@ export function useSaveVariantDimensions(itemId: string, versionId: string) {
         },
       ).then((response) => response.data),
     onSuccess: async (data) => {
-      cacheAggregateVersion(client, itemId, versionId, data.aggregate_version);
+      cacheDraftMutation(client, itemId, data);
       await refresh(client, itemId);
     },
   });
@@ -213,7 +225,7 @@ export function useCreateVariant(itemId: string, versionId: string) {
         },
       ).then((response) => response.data),
     onSuccess: async (data) => {
-      cacheAggregateVersion(client, itemId, versionId, data.aggregate_version);
+      cacheDraftMutation(client, itemId, data);
       await refresh(client, itemId);
     },
   });
@@ -230,7 +242,7 @@ export function useDeleteVariant(itemId: string, versionId: string) {
         },
       ).then((response) => response.data),
     onSuccess: async (data) => {
-      cacheAggregateVersion(client, itemId, versionId, data.aggregate_version);
+      cacheDraftMutation(client, itemId, data);
       await refresh(client, itemId);
     },
   });
@@ -254,7 +266,7 @@ export function useUpdateDraft(itemId: string, versionId: string) {
         },
       ).then((r) => r.data),
     onSuccess: async (data) => {
-      cacheAggregateVersion(client, itemId, versionId, data.aggregate_version);
+      cacheDraftMutation(client, itemId, data);
       await refresh(client, itemId);
     },
   });
