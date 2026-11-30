@@ -6,15 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import {
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  Input,
-} from "@/shared/components/ui";
+import { Button, Input } from "@/shared/components/ui";
 import { ApiError } from "@/shared/lib";
 import {
   useCategories,
@@ -71,33 +63,6 @@ function DraftSetup({ draft }: { draft: CreatedDraft }) {
         </p>
       </header>
       <DraftEditor draft={version.data} />
-      <Card>
-        <CardHeader>
-          <CardTitle>Variants</CardTitle>
-          <CardDescription>
-            Options such as colour or size are configured separately from
-            specifications.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="text-sm text-muted-foreground">
-          Variant dimensions are available from the category, but the registered
-          interim variant route does not have a verified request contract.
-          Variant changes are therefore not submitted from this screen.
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Media</CardTitle>
-          <CardDescription>
-            Photos and supporting media will appear with the item
-            representation.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="text-sm text-muted-foreground">
-          The Catalogue API currently exposes media references only; it does not
-          provide an upload or media-write route.
-        </CardContent>
-      </Card>
       <div className="flex flex-wrap gap-3">
         <Button asChild>
           <Link href={`/catalogue/items/${draft.itemId}`}>

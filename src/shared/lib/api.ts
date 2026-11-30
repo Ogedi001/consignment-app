@@ -36,13 +36,18 @@ export async function api<T>(
     },
   });
 
+  console.log({ response });
+
   const contentType = response.headers.get("content-type") ?? "";
   const data: unknown = contentType.includes("application/json")
     ? await response.json()
     : await response.text();
 
   if (!response.ok) {
-    const message = getApiErrorMessage(data, response.statusText || "Request failed");
+    const message = getApiErrorMessage(
+      data,
+      response.statusText || "Request failed",
+    );
     throw new ApiError(message, response.status, data);
   }
 
@@ -51,7 +56,8 @@ export async function api<T>(
 
 function getApiErrorMessage(data: unknown, fallback: string) {
   if (typeof data !== "object" || data === null) return fallback;
-  if ("message" in data && typeof data.message === "string") return data.message;
+  if ("message" in data && typeof data.message === "string")
+    return data.message;
   if (
     "error" in data &&
     typeof data.error === "object" &&
@@ -64,9 +70,11 @@ function getApiErrorMessage(data: unknown, fallback: string) {
   return fallback;
 }
 function getApiErrorDetails(data: unknown): ApiErrorDetail[] {
-  if (typeof data !== "object" || data === null || !("error" in data)) return [];
+  if (typeof data !== "object" || data === null || !("error" in data))
+    return [];
   const error = data.error;
-  if (typeof error !== "object" || error === null || !("details" in error)) return [];
+  if (typeof error !== "object" || error === null || !("details" in error))
+    return [];
   if (!Array.isArray(error.details)) return [];
   const result: ApiErrorDetail[] = [];
   for (const detail of error.details) {

@@ -6,6 +6,7 @@ import {
   Bell,
   Boxes,
   CircleHelp,
+  ChevronRight,
   LayoutDashboard,
   Menu,
   MessageSquare,
@@ -16,7 +17,7 @@ import {
   WalletCards,
   X,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "@/shared/lib/utils";
 
 const primary = [
@@ -34,6 +35,8 @@ const secondary = [
 
 function Nav({ close }: { close?: () => void }) {
   const pathname = usePathname();
+  const isActive = (href: string) =>
+    pathname === href || (href !== "/home" && pathname.startsWith(`${href}/`));
   const item = ([label, href, Icon]: readonly [
     string,
     string,
@@ -43,16 +46,26 @@ function Nav({ close }: { close?: () => void }) {
       onClick={close}
       key={href}
       href={href}
+      aria-current={isActive(href) ? "page" : undefined}
       className={cn(
-        "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold",
-        pathname === href ||
-          (href !== "/home" && pathname.startsWith(`${href}/`))
+        "group flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors",
+        isActive(href)
           ? "bg-primary text-primary-foreground"
           : "text-muted-foreground hover:bg-surface hover:text-foreground",
       )}
     >
       <Icon className="size-4" />
       {label}
+      {label === "Orders" ? (
+        <span className={cn(
+          "ml-auto rounded-full px-2 py-0.5 text-[11px]",
+          isActive(href)
+            ? "bg-white/15 text-white"
+            : "bg-warning/10 text-amber-800",
+        )}>
+          1 action
+        </span>
+      ) : null}
     </Link>
   );
   return (
@@ -64,7 +77,13 @@ function Nav({ close }: { close?: () => void }) {
       <Link
         onClick={close}
         href="/support"
-        className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold text-muted-foreground hover:bg-surface hover:text-foreground"
+        aria-current={isActive("/support") ? "page" : undefined}
+        className={cn(
+          "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold",
+          isActive("/support")
+            ? "bg-primary text-primary-foreground"
+            : "text-muted-foreground hover:bg-surface hover:text-foreground",
+        )}
       >
         <CircleHelp className="size-4" />
         Help
@@ -72,7 +91,13 @@ function Nav({ close }: { close?: () => void }) {
       <Link
         onClick={close}
         href="/settings"
-        className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold text-muted-foreground hover:bg-surface hover:text-foreground"
+        aria-current={isActive("/settings") ? "page" : undefined}
+        className={cn(
+          "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold",
+          isActive("/settings")
+            ? "bg-primary text-primary-foreground"
+            : "text-muted-foreground hover:bg-surface hover:text-foreground",
+        )}
       >
         <Settings className="size-4" />
         Settings
@@ -83,22 +108,35 @@ function Nav({ close }: { close?: () => void }) {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [open]);
   return (
     <div className="min-h-dvh bg-surface">
       <aside className="fixed inset-y-0 hidden w-64 border-r border-border bg-background p-5 lg:block">
         <Link
           href="/home"
-          className="mb-10 block text-xl font-bold tracking-tight text-brand-navy"
+          className="mb-8 flex items-center gap-2 text-xl font-bold tracking-tight text-brand-navy"
         >
+          <span className="grid size-8 place-items-center rounded-lg bg-primary text-sm text-primary-foreground">T</span>
           Trustflow
         </Link>
         <Nav />
         <div className="absolute bottom-5 left-5 right-5 border-t border-border pt-4">
           <Link
             href="/auth"
-            className="text-sm font-semibold text-primary hover:underline"
+            className="flex items-center justify-between rounded-lg p-2 text-sm font-semibold hover:bg-surface"
           >
-            Account access
+            <span>
+              <span className="block text-foreground">Account</span>
+              <span className="mt-0.5 block text-xs font-normal text-muted-foreground">Sign in or manage profile</span>
+            </span>
+            <ChevronRight className="size-4 text-muted-foreground" />
           </Link>
         </div>
       </aside>
@@ -106,6 +144,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         <button
           aria-label="Open navigation"
           onClick={() => setOpen(true)}
+          aria-expanded={open}
+          aria-controls="mobile-navigation"
           className="rounded-lg p-2 hover:bg-surface lg:hidden"
         >
           <Menu className="size-5" />
@@ -130,7 +170,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
       {open ? (
-        <div className="fixed inset-0 z-50 lg:hidden">
+        <div id="mobile-navigation" className="fixed inset-0 z-50 lg:hidden">
           <button
             aria-label="Close navigation"
             className="absolute inset-0 bg-brand-navy/35"

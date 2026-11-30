@@ -10,6 +10,7 @@ import type {
   Draft,
   DraftUpdateInput,
   ExactItemVersion,
+  VariantCharacteristic,
   VersionHistory,
 } from "../types/catalogue.types";
 
@@ -35,6 +36,22 @@ const headers = (aggregateVersion: number) => ({
   "Idempotency-Key": idempotencyKey(),
   "If-Match": `"${aggregateVersion}"`,
 });
+type DraftMutationResponse = {
+  item_id: string;
+  aggregate_version: number;
+  draft: Pick<Draft, "version_id">;
+};
+const cacheAggregateVersion = (
+  client: ReturnType<typeof useQueryClient>,
+  itemId: string,
+  versionId: string,
+  aggregateVersion: number,
+) =>
+  client.setQueryData<ExactItemVersion>(
+    catalogueKeys.version(itemId, versionId),
+    (current) =>
+      current ? { ...current, aggregate_version: aggregateVersion } : current,
+  );
 const refresh = (client: ReturnType<typeof useQueryClient>, itemId: string) =>
   Promise.all([
     client.invalidateQueries({ queryKey: catalogueKeys.item(itemId) }),
@@ -117,7 +134,7 @@ export function useCreateCatalogueItem() {
         ApiEnvelope<{
           item_id: string;
           aggregate_version: number;
-          draft: Draft;
+          draft: Pick<Draft, "version_id">;
         }>
       >("/api/catalog/items", {
         method: "POST",
@@ -138,19 +155,82 @@ export function useSaveAttributes(itemId: string, versionId: string) {
       attributes: AttributeInput[];
       aggregateVersion: number;
     }) =>
-      api<
-        ApiEnvelope<{
-          item_id: string;
-          aggregate_version: number;
-          draft: Draft;
-        }>
-      >(`/api/catalog/items/${itemId}/drafts/${versionId}/attributes`, {
-        method: "PUT",
-        body: { attributes },
-        headers: headers(aggregateVersion),
-      }).then((r) => r.data),
+      api<ApiEnvelope<DraftMutationResponse>>(
+        `/api/catalog/items/${itemId}/drafts/${versionId}/attributes`,
+        {
+          method: "PUT",
+          body: { attributes },
+          headers: headers(aggregateVersion),
+        },
+      ).then((r) => r.data),
     onSuccess: async (data) => {
-      client.setQueryData(catalogueKeys.version(itemId, versionId), data.draft);
+      cacheAggregateVersion(client, itemId, versionId, data.aggregate_version);
+      await refresh(client, itemId);
+    },
+  });
+}
+export function useSaveVariantDimensions(itemId: string, versionId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: {
+      dimensionKeys: string[];
+      aggregateVersion: number;
+    }) =>
+      api<ApiEnvelope<DraftMutationResponse>>(
+        `/api/catalog/items/${itemId}/drafts/${versionId}/variant-dimensions`,
+        {
+          method: "PUT",
+          body: { dimension_keys: input.dimensionKeys },
+          headers: headers(input.aggregateVersion),
+        },
+      ).then((response) => response.data),
+    onSuccess: async (data) => {
+      cacheAggregateVersion(client, itemId, versionId, data.aggregate_version);
+      await refresh(client, itemId);
+    },
+  });
+}
+export function useCreateVariant(itemId: string, versionId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: {
+      displayName: string;
+      sellerSku: string | null;
+      characteristics: VariantCharacteristic[];
+      aggregateVersion: number;
+    }) =>
+      api<ApiEnvelope<DraftMutationResponse>>(
+        `/api/catalog/items/${itemId}/drafts/${versionId}/variants`,
+        {
+          method: "POST",
+          body: {
+            display_name: input.displayName,
+            seller_sku: input.sellerSku,
+            is_selectable: true,
+            characteristics: input.characteristics,
+          },
+          headers: headers(input.aggregateVersion),
+        },
+      ).then((response) => response.data),
+    onSuccess: async (data) => {
+      cacheAggregateVersion(client, itemId, versionId, data.aggregate_version);
+      await refresh(client, itemId);
+    },
+  });
+}
+export function useDeleteVariant(itemId: string, versionId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { variantId: string; aggregateVersion: number }) =>
+      api<ApiEnvelope<DraftMutationResponse>>(
+        `/api/catalog/items/${itemId}/drafts/${versionId}/variants/${input.variantId}`,
+        {
+          method: "DELETE",
+          headers: headers(input.aggregateVersion),
+        },
+      ).then((response) => response.data),
+    onSuccess: async (data) => {
+      cacheAggregateVersion(client, itemId, versionId, data.aggregate_version);
       await refresh(client, itemId);
     },
   });
@@ -165,19 +245,16 @@ export function useUpdateDraft(itemId: string, versionId: string) {
       input: DraftUpdateInput;
       aggregateVersion: number;
     }) =>
-      api<
-        ApiEnvelope<{
-          item_id: string;
-          aggregate_version: number;
-          draft: Draft;
-        }>
-      >(`/api/catalog/items/${itemId}/drafts/${versionId}`, {
-        method: "PATCH",
-        body: input,
-        headers: headers(aggregateVersion),
-      }).then((r) => r.data),
+      api<ApiEnvelope<DraftMutationResponse>>(
+        `/api/catalog/items/${itemId}/drafts/${versionId}`,
+        {
+          method: "PATCH",
+          body: input,
+          headers: headers(aggregateVersion),
+        },
+      ).then((r) => r.data),
     onSuccess: async (data) => {
-      client.setQueryData(catalogueKeys.version(itemId, versionId), data.draft);
+      cacheAggregateVersion(client, itemId, versionId, data.aggregate_version);
       await refresh(client, itemId);
     },
   });

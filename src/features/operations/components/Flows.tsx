@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, ShieldCheck } from "lucide-react";
 import {
@@ -171,6 +174,110 @@ export function PaymentPage({ orderId }: { orderId: string }) {
         ) : (
           <p>We could not find that order.</p>
         )}
+      </PageHeading>
+    </div>
+  );
+}
+
+export function ConfirmDeliveryPage({
+  order,
+}: {
+  order: NonNullable<ReturnType<typeof getOrder>>;
+}) {
+  const [confirmed, setConfirmed] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  if (submitted) {
+    return (
+      <div className="mx-auto max-w-2xl">
+        <PageHeading
+          title="Confirmation recorded"
+          description="Your confirmation is ready to send to the transaction service."
+        >
+          <Card>
+            <CardContent className="pt-6">
+              <CheckCircle2 className="size-8 text-success" />
+              <h2 className="mt-4 text-xl font-bold">
+                Delivery confirmed for {order.item}
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                This development flow does not change the protected transaction
+                because the transaction service is not connected.
+              </p>
+              <Button asChild className="mt-6">
+                <Link href={`/orders/${encodeURIComponent(order.id)}`}>
+                  Return to order
+                </Link>
+              </Button>
+            </CardContent>
+          </Card>
+        </PageHeading>
+      </div>
+    );
+  }
+  return (
+    <div className="mx-auto max-w-2xl">
+      <Link
+        href={`/orders/${encodeURIComponent(order.id)}`}
+        className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline"
+      >
+        <ArrowLeft className="size-4" />
+        Back to order
+      </Link>
+      <PageHeading
+        title="Confirm delivery"
+        description="Review the item and confirm only after you have received and checked it."
+      >
+        <Card>
+          <CardHeader>
+            <CardTitle>{order.item}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <dl className="grid gap-3 text-sm">
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted-foreground">Order</dt>
+                <dd className="font-semibold">{order.id}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted-foreground">Protected amount</dt>
+                <dd className="font-semibold">{formatMoney(order.total)}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted-foreground">Seller</dt>
+                <dd className="font-semibold">{order.counterparty}</dd>
+              </div>
+            </dl>
+            <label className="flex min-h-16 cursor-pointer items-start gap-3 rounded-lg border border-border p-4">
+              <input
+                type="checkbox"
+                checked={confirmed}
+                onChange={(event) => setConfirmed(event.target.checked)}
+                className="mt-0.5 size-4 accent-primary"
+              />
+              <span className="text-sm leading-6">
+                I received the item and confirm that it matches the agreed
+                item snapshot.
+              </span>
+            </label>
+            <div className="rounded-lg bg-surface p-4 text-sm leading-6 text-muted-foreground">
+              Confirming delivery starts settlement. If something is wrong,
+              report an issue before confirming.
+            </div>
+            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <Button asChild variant="outline">
+                <Link href={`/disputes/create?order=${encodeURIComponent(order.id)}`}>
+                  Report an issue
+                </Link>
+              </Button>
+              <Button
+                type="button"
+                disabled={!confirmed}
+                onClick={() => setSubmitted(true)}
+              >
+                Confirm delivery
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       </PageHeading>
     </div>
   );

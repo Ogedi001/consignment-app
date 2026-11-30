@@ -1,3 +1,6 @@
+"use client";
+
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -23,6 +26,26 @@ export function OrderList({
   title?: string;
   description?: string;
 }) {
+  const [filter, setFilter] = useState("All");
+  const [query, setQuery] = useState("");
+  const visibleOrders = useMemo(() => {
+    const normalizedQuery = query.trim().toLowerCase();
+    return orders.filter((order) => {
+      const matchesFilter =
+        filter === "All" ||
+        (filter === "Buying" && order.role === "Buyer") ||
+        (filter === "Selling" && order.role === "Seller") ||
+        (filter === "Needs action" && order.status === "action-required") ||
+        (filter === "Completed" && order.status === "completed");
+      const matchesQuery =
+        !normalizedQuery ||
+        `${order.item} ${order.id} ${order.counterparty}`
+          .toLowerCase()
+          .includes(normalizedQuery);
+      return matchesFilter && matchesQuery;
+    });
+  }, [filter, query]);
+
   return (
     <>
       <header className="mb-7 flex flex-wrap items-end justify-between gap-4">
@@ -34,31 +57,54 @@ export function OrderList({
           <Link href="/transactions/create/item">Create transaction</Link>
         </Button>
       </header>
-      <div
-        className="mb-5 flex gap-2 overflow-x-auto pb-1"
-        aria-label="Order filters"
-      >
-        {["All", "Buying", "Selling", "Needs action", "Completed"].map(
-          (filter, index) => (
-            <span
-              key={filter}
-              className={
-                index === 0
-                  ? "rounded-full bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground"
-                  : "rounded-full border border-border px-3 py-1.5 text-sm font-semibold text-muted-foreground"
-              }
-            >
-              {filter}
-            </span>
-          ),
-        )}
+      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Order filters">
+          {["All", "Buying", "Selling", "Needs action", "Completed"].map(
+            (entry) => (
+              <button
+                type="button"
+                key={entry}
+                onClick={() => setFilter(entry)}
+                aria-pressed={filter === entry}
+                className={
+                  filter === entry
+                    ? "shrink-0 rounded-full bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground"
+                    : "shrink-0 rounded-full border border-border px-3 py-1.5 text-sm font-semibold text-muted-foreground hover:bg-surface"
+                }
+              >
+                {entry}
+              </button>
+            ),
+          )}
+        </div>
+        <label className="sr-only" htmlFor="order-search">Search orders</label>
+        <input
+          id="order-search"
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search orders"
+          className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-primary/15 sm:w-56"
+        />
       </div>
       <div className="overflow-hidden rounded-xl border border-border bg-background">
-        <ul className="divide-y divide-border">
-          {orders.map((order) => (
-            <OrderRow key={order.id} order={order} />
-          ))}
-        </ul>
+        {visibleOrders.length ? (
+          <ul className="divide-y divide-border">
+            {visibleOrders.map((order) => (
+              <OrderRow key={order.id} order={order} />
+            ))}
+          </ul>
+        ) : (
+          <div className="px-5 py-12 text-center">
+            <p className="font-semibold">No orders match this view</p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Try another filter or clear your search.
+            </p>
+            <Button type="button" variant="outline" className="mt-5" onClick={() => { setFilter("All"); setQuery(""); }}>
+              Clear view
+            </Button>
+          </div>
+        )}
       </div>
     </>
   );
