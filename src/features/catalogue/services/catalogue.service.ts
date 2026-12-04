@@ -11,6 +11,7 @@ import type {
   Draft,
   DraftUpdateInput,
   ExactItemVersion,
+  PublicationReadiness,
   VariantCharacteristic,
   VersionHistory,
 } from "../types/catalogue.types";
@@ -25,6 +26,8 @@ export const catalogueKeys = {
   version: (itemId: string, versionId: string) =>
     [...catalogueKeys.item(itemId), "version", versionId] as const,
   history: (id: string) => [...catalogueKeys.item(id), "history"] as const,
+  readiness: (itemId: string, versionId: string) =>
+    [...catalogueKeys.version(itemId, versionId), "publication-readiness"] as const,
 };
 async function read<T>(path: string) {
   return (await api<ApiEnvelope<T>>(path)).data;
@@ -69,6 +72,9 @@ const refresh = (client: ReturnType<typeof useQueryClient>, itemId: string) =>
     client.invalidateQueries({ queryKey: catalogueKeys.item(itemId) }),
     client.invalidateQueries({ queryKey: catalogueKeys.history(itemId) }),
     client.invalidateQueries({ queryKey: catalogueKeys.items() }),
+    client.invalidateQueries({
+      queryKey: [...catalogueKeys.item(itemId), "version"],
+    }),
   ]);
 
 export function useCategories(parentId?: string | null) {
@@ -136,6 +142,17 @@ export function useVersionHistory(itemId: string) {
     queryFn: () =>
       read<VersionHistory>(`/api/catalog/items/${itemId}/versions`),
     enabled: Boolean(itemId),
+  });
+}
+export function usePublicationReadiness(itemId: string, versionId?: string) {
+  return useQuery({
+    queryKey: catalogueKeys.readiness(itemId, versionId ?? ""),
+    queryFn: () =>
+      read<PublicationReadiness>(
+        `/api/catalog/items/${itemId}/drafts/${versionId}/publication-readiness`,
+      ),
+    enabled: Boolean(itemId && versionId),
+    refetchOnWindowFocus: true,
   });
 }
 export function useCreateCatalogueItem() {

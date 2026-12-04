@@ -22,6 +22,11 @@ const schema = z.object({
   description: z.string().trim().min(1, "Describe the item."),
   item_condition: z.enum(["NEW", "USED", "REFURBISHED", "OTHER"]),
   seller_sku: z.string().max(128).optional(),
+  unit_of_measure_code: z
+    .string()
+    .trim()
+    .max(32, "Use 32 characters or fewer.")
+    .optional(),
 });
 type Values = z.infer<typeof schema>;
 type CreatedDraft = { itemId: string; versionId: string };
@@ -53,7 +58,9 @@ function DraftSetup({ draft }: { draft: CreatedDraft }) {
   return (
     <section className="space-y-6">
       <header>
-        <p className="text-sm font-semibold text-primary">Draft created</p>
+        <p className="text-sm font-semibold text-primary">
+          Step 3 of 3 · Draft created
+        </p>
         <h2 className="mt-1 text-xl font-bold">
           Add specifications and options
         </h2>
@@ -86,10 +93,12 @@ export function CreateCatalogueItemForm() {
       description: "",
       item_condition: "USED",
       seller_sku: "",
+      unit_of_measure_code: "",
     },
   });
   const [step, setStep] = useState<"category" | "details">("category");
   const [parentId, setParentId] = useState<string | null>(null);
+  const [parentName, setParentName] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedDraft>();
   const categories = useCategories(parentId);
   const create = useCreateCatalogueItem();
@@ -106,6 +115,7 @@ export function CreateCatalogueItemForm() {
         description: input.description,
         item_condition: input.item_condition as ItemCondition,
         seller_sku: input.seller_sku || null,
+        unit_of_measure_code: input.unit_of_measure_code || null,
         representation_metadata: {},
       });
       setCreated({
@@ -140,8 +150,9 @@ export function CreateCatalogueItemForm() {
       {step === "category" ? (
         <section className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            Start with one of the two main categories, then choose its specific
-            item category.
+            {parentId
+              ? `Choose the specific category for ${parentName}.`
+              : "Choose the main category for this item."}
           </p>
           {parentId && (
             <Button
@@ -150,6 +161,7 @@ export function CreateCatalogueItemForm() {
               size="sm"
               onClick={() => {
                 setParentId(null);
+                setParentName(null);
                 form.setValue("categoryId", "");
               }}
             >
@@ -168,12 +180,16 @@ export function CreateCatalogueItemForm() {
                 <button
                   type="button"
                   key={category.category_id}
+                  aria-pressed={categoryId === category.category_id}
                   onClick={() => {
                     if (parentId)
                       form.setValue("categoryId", category.category_id, {
                         shouldValidate: true,
                       });
-                    else setParentId(category.category_id);
+                    else {
+                      setParentId(category.category_id);
+                      setParentName(category.display_name);
+                    }
                   }}
                   className={`rounded-lg border p-4 text-left text-sm transition ${categoryId === category.category_id ? "border-primary bg-primary/5" : "border-border hover:bg-surface"}`}
                 >
@@ -186,10 +202,10 @@ export function CreateCatalogueItemForm() {
             </div>
           )}
           {categoryId && (
-            <p className="text-sm text-muted-foreground">
-              Selected:{" "}
+            <p className="rounded-lg bg-surface px-3 py-2 text-sm text-muted-foreground">
+              Selected category:{" "}
               <strong className="text-foreground">
-                {selected?.display_name}
+                {[parentName, selected?.display_name].filter(Boolean).join(" · ")}
               </strong>
             </p>
           )}
@@ -201,6 +217,12 @@ export function CreateCatalogueItemForm() {
         </section>
       ) : (
         <section className="grid gap-5">
+          <p className="rounded-lg bg-surface px-3 py-2 text-sm text-muted-foreground">
+            Category:{" "}
+            <strong className="text-foreground">
+              {[parentName, selected?.display_name].filter(Boolean).join(" · ")}
+            </strong>
+          </p>
           <div>
             <label className="text-sm font-semibold" htmlFor="catalogue-title">
               Item title
@@ -266,6 +288,25 @@ export function CreateCatalogueItemForm() {
                 className="mt-2"
                 {...form.register("seller_sku")}
               />
+            </div>
+            <div>
+              <label className="text-sm font-semibold" htmlFor="catalogue-unit">
+                Unit of measure{" "}
+                <span className="font-normal text-muted-foreground">
+                  (optional)
+                </span>
+              </label>
+              <Input
+                id="catalogue-unit"
+                className="mt-2"
+                placeholder="e.g. EA"
+                {...form.register("unit_of_measure_code")}
+              />
+              {form.formState.errors.unit_of_measure_code && (
+                <p className="mt-1 text-sm text-destructive">
+                  {form.formState.errors.unit_of_measure_code.message}
+                </p>
+              )}
             </div>
           </div>
         </section>

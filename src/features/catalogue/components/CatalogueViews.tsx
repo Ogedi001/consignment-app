@@ -3,6 +3,7 @@
 import {
   Archive,
   ArrowLeft,
+  ChevronRight,
   History,
   LoaderCircle,
   Pencil,
@@ -28,6 +29,7 @@ import {
   useCatalogueVersion,
   useCreateNextDraft,
   useItemLifecycle,
+  usePublicationReadiness,
   usePublishDraft,
   useVersionHistory,
 } from "../services/catalogue.service";
@@ -41,10 +43,23 @@ const label = (value: string) =>
     .join(" ");
 const displayDate = (value?: string) => {
   if (!value) return "Date unavailable";
-  const date = new Date(value);
+  const date = new Date(
+    // The catalogue service currently serializes PostgreSQL timestamps as
+    // `YYYY-MM-DD HH:mm:ss[.fraction] +HH:mm:ss`. Convert that shape to ISO
+    // 8601 as well as accepting the documented ISO value unchanged.
+    value.replace(
+      /^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+([+-]\d{2}:\d{2})(?::\d{2})?$/,
+      "$1T$2$3",
+    ),
+  );
   return Number.isNaN(date.getTime())
     ? "Date unavailable"
     : date.toLocaleDateString();
+};
+const displayValue = (value: unknown) => {
+  if (value === null || value === undefined || value === "")
+    return "Not provided";
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
 };
 function Status({ children }: { children: React.ReactNode }) {
   return (
@@ -161,6 +176,14 @@ export function CataloguePage() {
           <ul className="divide-y divide-border">
             {results.map((item) => {
               const view = item.latest_draft ?? item.current_publication;
+              const nextStep =
+                item.latest_draft?.status === "DRAFT"
+                  ? "Draft needs completion before publication"
+                  : item.item_status === "ARCHIVED"
+                    ? "Archived and unavailable for future trades"
+                    : item.current_publication
+                      ? "Published and ready for future trades"
+                      : "No published representation yet";
               return (
                 <li key={item.item_id}>
                   <Link
@@ -176,6 +199,9 @@ export function CataloguePage() {
                         {view?.version_number
                           ? ` · Version ${view.version_number}`
                           : ""}
+                      </p>
+                      <p className="mt-2 text-sm text-muted-foreground">
+                        {nextStep}
                       </p>
                     </div>
                     <div className="flex gap-2">
@@ -317,6 +343,38 @@ export function CatalogueItemPage({ itemId }: { itemId: string }) {
             </Card>
             <Card>
               <CardHeader>
+                <CardTitle>Specifications</CardTitle>
+                <CardDescription>
+                  Key details recorded for this representation.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {data?.attributes.length ? (
+                  <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                    {data.attributes.slice(0, 4).map((attribute) => (
+                      <div key={attribute.attribute_key}>
+                        <dt className="text-muted-foreground">
+                          {label(
+                            attribute.attribute_key.split(".").pop() ??
+                              attribute.attribute_key,
+                          )}
+                        </dt>
+                        <dd className="mt-1 font-medium">
+                          {attribute.controlled_value_code ??
+                            displayValue(attribute.value)}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    No specifications are recorded for this representation.
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
                 <CardTitle>Variants</CardTitle>
                 <CardDescription>
                   Available options in this representation.
@@ -368,22 +426,6 @@ export function CatalogueItemPage({ itemId }: { itemId: string }) {
                 )}
               </CardContent>
             </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle>Version media</CardTitle>
-                <CardDescription>
-                  Existing media references belong to this version, not an
-                  individual variant.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted-foreground">
-                  {data?.media.length
-                    ? `${data.media.length} media reference${data.media.length === 1 ? "" : "s"}`
-                    : "No version-level media references."}
-                </p>
-              </CardContent>
-            </Card>
           </div>
           <aside className="grid content-start gap-3">
             {selected.status === "DRAFT" &&
@@ -411,25 +453,31 @@ export function CatalogueItemPage({ itemId }: { itemId: string }) {
                 Version history
               </Link>
             </Button>
-            {item.data.item_status === "ARCHIVED" ? (
-              <Button
-                variant="outline"
-                onClick={() => doLifecycle("restore")}
-                disabled={restore.isPending}
-              >
-                <RotateCcw />
-                Restore item
-              </Button>
-            ) : (
-              <Button
-                variant="outline"
-                onClick={() => doLifecycle("archive")}
-                disabled={archive.isPending}
-              >
-                <Archive />
-                Archive item
-              </Button>
-            )}
+            <div className="mt-3 border-t border-border pt-4">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Item management
+              </p>
+              {item.data.item_status === "ARCHIVED" ? (
+                <Button
+                  variant="outline"
+                  onClick={() => doLifecycle("restore")}
+                  disabled={restore.isPending}
+                >
+                  <RotateCcw />
+                  Restore item
+                </Button>
+              ) : (
+                <Button
+                  variant="ghost"
+                  className="text-destructive hover:text-destructive"
+                  onClick={() => doLifecycle("archive")}
+                  disabled={archive.isPending}
+                >
+                  <Archive />
+                  Archive item
+                </Button>
+              )}
+            </div>
             {notice && (
               <p role="status" className="text-sm text-muted-foreground">
                 {notice}
@@ -455,8 +503,11 @@ export function CatalogueItemWorkspace({
   const version = useCatalogueVersion(itemId, representation?.version_id);
   const history = useVersionHistory(itemId);
   const publish = usePublishDraft(itemId, representation?.version_id ?? "");
+  const readiness = usePublicationReadiness(
+    itemId,
+    representation?.status === "DRAFT" ? representation.version_id : undefined,
+  );
   const [notice, setNotice] = useState<string>();
-  const [canPublish, setCanPublish] = useState(false);
   if (item.isPending)
     return <p className="text-sm text-muted-foreground">Loading item…</p>;
   if (item.error)
@@ -475,30 +526,69 @@ export function CatalogueItemWorkspace({
           <ArrowLeft className="size-4" />
           Catalogue item
         </Link>
-        <h1 className="text-3xl font-bold tracking-tight">Version history</h1>
-        <Card className="mt-6">
+        <header className="mb-6">
+          <p className="text-sm font-semibold text-primary">Catalogue record</p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight">Version history</h1>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
+            Review each saved representation. Opening a version never changes
+            the item currently used for future trades.
+          </p>
+        </header>
+        <Card>
+          <CardHeader className="border-b border-border">
+            <CardTitle>Saved versions</CardTitle>
+            <CardDescription>
+              {history.data?.versions.length ?? 0} version
+              {(history.data?.versions.length ?? 0) === 1 ? "" : "s"} · newest first
+            </CardDescription>
+          </CardHeader>
           <CardContent className="pt-6">
             {history.isPending ? (
               <p className="text-sm text-muted-foreground">Loading versions…</p>
             ) : history.error ? (
               <RequestState message="Version history could not be loaded." />
+            ) : !history.data?.versions.length ? (
+              <p className="text-sm text-muted-foreground">
+                No versions have been recorded for this item yet.
+              </p>
             ) : (
-              <ul className="space-y-4">
+              <ul className="relative space-y-3 before:absolute before:bottom-5 before:left-5 before:top-5 before:w-px before:bg-border">
                 {history.data?.versions.map((entry) => (
-                  <li
-                    key={entry.version_id}
-                    className="flex items-center justify-between gap-4 border-b border-border pb-4 last:border-0"
-                  >
-                    <div>
-                      <p className="font-semibold">
-                        Version {entry.version_number}{" "}
-                        {entry.title ? `· ${entry.title}` : ""}
-                      </p>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {displayDate(entry.created_at)}
-                      </p>
-                    </div>
-                    <Status>{label(entry.status)}</Status>
+                  <li key={entry.version_id} className="relative pl-12">
+                    <Link
+                      href={`/catalogue/items/${itemId}/history/${entry.version_id}`}
+                      className="group block rounded-xl border border-border bg-background p-4 transition-colors hover:border-primary/35 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <span className="absolute left-0 top-5 flex size-10 items-center justify-center rounded-full border border-primary/30 bg-background text-sm font-bold text-primary">
+                        {entry.version_number}
+                      </span>
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-semibold">Version {entry.version_number}</p>
+                            <Status>{label(entry.status)}</Status>
+                            {entry.version_id === history.data.current_published_version_id ? (
+                              <span className="text-xs font-semibold text-success">Current publication</span>
+                            ) : null}
+                          </div>
+                          <p className="mt-2 truncate text-sm font-medium text-foreground">
+                            {entry.title ?? "Untitled item"}
+                          </p>
+                          <p className="mt-1 text-sm text-muted-foreground">
+                            {entry.status === "DRAFT"
+                              ? "Private changes awaiting publication"
+                              : entry.status === "SUPERSEDED"
+                                ? "Replaced by a newer representation"
+                                : "Published representation"}
+                            {" · Created "}{displayDate(entry.created_at)}
+                          </p>
+                        </div>
+                        <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-primary">
+                          View
+                          <ChevronRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+                        </span>
+                      </div>
+                    </Link>
                   </li>
                 ))}
               </ul>
@@ -528,9 +618,7 @@ export function CatalogueItemWorkspace({
     )
       return;
     try {
-      await publish.mutateAsync(
-        version.data?.aggregate_version ?? item.data?.aggregate_version ?? 0,
-      );
+      await publish.mutateAsync(readiness.data?.aggregate_version ?? 0);
       setNotice("Published successfully.");
     } catch {
       setNotice(humanError(publish.error));
@@ -555,16 +643,66 @@ export function CatalogueItemWorkspace({
         </div>
         <Button
           onClick={publishDraft}
-          disabled={publish.isPending || version.isPending || !canPublish}
+          disabled={
+            publish.isPending ||
+            version.isPending ||
+            readiness.isPending ||
+            readiness.data?.readiness !== "READY"
+          }
         >
           {publish.isPending ? <LoaderCircle className="animate-spin" /> : null}
           Publish draft
         </Button>
       </header>
-      {!canPublish && !version.isPending && version.data ? (
+      {readiness.isPending ? (
         <p className="mb-4 text-sm text-muted-foreground">
-          Complete the required specifications and variants below before
-          publishing.
+          Checking whether this draft is ready to publish…
+        </p>
+      ) : readiness.error ? (
+        <RequestState message="We could not check publication readiness. Review the draft and try again." />
+      ) : readiness.data?.readiness === "NOT_READY" ? (
+        <div
+          id="draft-readiness"
+          className="mb-4 rounded-lg border border-warning/30 bg-warning/5 p-4 text-sm"
+        >
+          <p className="font-semibold">Still needed before publishing</p>
+          <p className="mt-1 text-muted-foreground">{readiness.data.summary}</p>
+          <ul className="mt-3 grid gap-2 text-muted-foreground">
+            {readiness.data.blockers.map((blocker, index) => {
+              const target = blocker.attribute_key
+                ? `#specification-${blocker.attribute_key}`
+                : blocker.scope === "dimension"
+                  ? "#variant-dimensions"
+                  : blocker.scope === "variant"
+                    ? "#variants"
+                    : "#draft-readiness";
+              return (
+                <li
+                  key={`${blocker.code}-${blocker.attribute_key ?? blocker.variant_id ?? index}`}
+                >
+                  <a href={target} className="font-medium text-foreground underline-offset-4 hover:underline">
+                    {blocker.resolution}
+                  </a>
+                  {blocker.attribute_key
+                    ? ` (${blocker.attribute_key.split(".").pop()?.replaceAll("_", " ")})`
+                    : ""}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : readiness.data?.warning_count ? (
+        <div className="mb-4 rounded-lg border border-warning/30 bg-warning/5 p-4 text-sm">
+          <p className="font-semibold">Ready to publish with notes</p>
+          <ul className="mt-2 grid gap-2 text-muted-foreground">
+            {readiness.data.warnings.map((warning, index) => (
+              <li key={`${warning.code}-${index}`}>{warning.resolution}</li>
+            ))}
+          </ul>
+        </div>
+      ) : readiness.data?.readiness === "READY" ? (
+        <p role="status" className="mb-4 text-sm text-success">
+          This draft is ready to publish.
         </p>
       ) : null}
       {version.isPending ? (
@@ -572,16 +710,162 @@ export function CatalogueItemWorkspace({
       ) : version.error || !version.data ? (
         <RequestState message="The draft could not be loaded." />
       ) : (
-        <DraftEditor
-          draft={version.data}
-          onPublishReadinessChange={setCanPublish}
-        />
+        <DraftEditor draft={version.data} />
       )}
       {notice && (
         <p role="status" className="mt-4 text-sm text-muted-foreground">
           {notice}
         </p>
       )}
+    </div>
+  );
+}
+
+export function CatalogueVersionPage({
+  itemId,
+  versionId,
+}: {
+  itemId: string;
+  versionId: string;
+}) {
+  const version = useCatalogueVersion(itemId, versionId);
+  const item = useCatalogueItem(itemId);
+
+  if (version.isPending)
+    return <p className="text-sm text-muted-foreground">Loading version…</p>;
+  if (version.error || !version.data)
+    return (
+      <RequestState message="This version could not be loaded. It may no longer be available to you." />
+    );
+
+  const data = version.data;
+  const currentPublication =
+    item.data?.current_published_version_id === data.version_id;
+  const lifecycleMessage = data.superseded_at
+    ? `Superseded ${displayDate(data.superseded_at)}`
+    : data.published_at
+      ? `Published ${displayDate(data.published_at)}`
+      : data.version_status === "DRAFT"
+        ? "Private draft"
+        : "Publication date unavailable";
+  return (
+    <div className="mx-auto max-w-3xl">
+      <Link
+        href={`/catalogue/items/${itemId}/history`}
+        className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline"
+      >
+        <ArrowLeft className="size-4" />
+        Version history
+      </Link>
+      <header className="mb-7 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="text-sm font-semibold text-muted-foreground">
+            Version {data.version_number}
+          </p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight">
+            {data.title ?? "Untitled item"}
+          </h1>
+          <p className="mt-2 text-muted-foreground">
+            {data.category_key ? label(data.category_key.split(".").pop() ?? data.category_key) : "Category unavailable"}
+          </p>
+        </div>
+        <Status>{label(data.version_status)}</Status>
+      </header>
+      <p className="mb-6 text-sm text-muted-foreground">
+        {currentPublication
+          ? "This is the current representation used for future trades."
+          : "This is a read-only historical representation."}
+        {" · "}
+        {lifecycleMessage}
+      </p>
+      <div className="grid gap-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>Item overview</CardTitle>
+            <CardDescription>
+              This is a read-only snapshot of this catalogue version.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3 text-sm">
+            <p>
+              <span className="text-muted-foreground">Condition: </span>
+              <strong>{data.item_condition ? label(data.item_condition) : "Not provided"}</strong>
+            </p>
+            <p>
+              <span className="text-muted-foreground">Description: </span>
+              {data.description ?? "Not provided"}
+            </p>
+            <p>
+              <span className="text-muted-foreground">Specifications: </span>
+              {data.attributes.length}
+            </p>
+            <p>
+              <span className="text-muted-foreground">Variants: </span>
+              {data.variants.length}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Specifications</CardTitle>
+            <CardDescription>Details recorded for this version.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {data.attributes.length ? (
+              <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                {data.attributes.map((attribute) => (
+                  <div key={attribute.attribute_key}>
+                    <dt className="text-muted-foreground">
+                      {label(attribute.attribute_key.split(".").pop() ?? attribute.attribute_key)}
+                    </dt>
+                    <dd className="mt-1 font-medium">
+                      {attribute.controlled_value_code ?? displayValue(attribute.value)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className="text-sm text-muted-foreground">No specifications are recorded for this version.</p>
+            )}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Variants</CardTitle>
+            <CardDescription>Options recorded for this version.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {data.variants.length ? (
+              <ul className="divide-y divide-border">
+                {data.variants.map((variant) => (
+                  <li key={variant.variant_id} className="py-3 first:pt-0 last:pb-0">
+                    <p className="text-sm font-semibold">{variant.display_name}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {variant.dimension_values
+                        .map((value) => {
+                          const dimension = data.variant_dimensions.find(
+                            (entry) => entry.attribute_key === value.attribute_key,
+                          );
+                          const valueLabel =
+                            dimension?.allowed_values.find(
+                              (option) => option.value_code === value.controlled_value_code,
+                            )?.display_name ??
+                            value.custom_value ??
+                            String(value.value ?? "");
+                          return `${label(value.attribute_key.split(".").pop() ?? value.attribute_key)}: ${valueLabel}`;
+                        })
+                        .join(" · ")}
+                      {variant.seller_sku ? ` · SKU ${variant.seller_sku}` : ""}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">No options are defined for this version.</p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

@@ -96,15 +96,6 @@ export type Variant = {
     custom_value: string | null;
   }>;
 };
-export type MediaReference = {
-  media_id: string;
-  storage_reference: string;
-  content_sha256: string;
-  media_type: string;
-  alt_text: string | null;
-  display_order: number;
-  metadata: Record<string, unknown>;
-};
 export type ExactItemVersion = {
   item_id: string;
   version_id: string;
@@ -126,7 +117,6 @@ export type ExactItemVersion = {
   attributes: AttributeValue[];
   variant_dimensions: VariantDimension[];
   variants: Variant[];
-  media: MediaReference[];
   selectability: "SELECTABLE" | Record<string, string>;
 };
 export type CanonicalDraft = {
@@ -146,7 +136,6 @@ export type CanonicalDraft = {
   attributes: AttributeValue[];
   variant_dimensions: VariantDimension[];
   variants: Variant[];
-  media: MediaReference[];
 };
 export type Draft = ExactItemVersion;
 export type CreateItemInput = {
@@ -174,4 +163,27 @@ export type VersionHistory = {
   current_published_version_id: string | null;
   versions: ItemSummary[];
   next_cursor: string | null;
+};
+export type PublicationIssue = {
+  code: string;
+  severity: "BLOCKER" | "WARNING";
+  scope: "attribute" | "dimension" | "variant" | "version" | "item" | string;
+  attribute_key: string | null;
+  variant_id: string | null;
+  field: string | null;
+  message: string;
+  details: unknown;
+  resolution: string;
+};
+export type PublicationReadiness = {
+  item_id: string;
+  version_id: string;
+  version_number: number;
+  aggregate_version: number;
+  readiness: "READY" | "NOT_READY";
+  blocker_count: number;
+  warning_count: number;
+  blockers: PublicationIssue[];
+  warnings: PublicationIssue[];
+  summary: string;
 };

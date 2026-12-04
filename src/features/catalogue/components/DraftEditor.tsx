@@ -1,15 +1,13 @@
 "use client";
 
 import {
-  Check,
-  ImagePlus,
   LoaderCircle,
   Pencil,
   Plus,
   Save,
   Trash2,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Button,
   Card,
@@ -162,37 +160,10 @@ function displayVariantValue(
   );
 }
 
-function VariantMediaSlot({ variantName }: { variantName: string }) {
-  return (
-    <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-border px-3 py-3">
-      <ImagePlus className="size-5 shrink-0 text-muted-foreground" />
-      <div className="min-w-48 flex-1">
-        <p className="text-sm font-semibold">Images and video</p>
-        <p className="text-xs text-muted-foreground">
-          Media for {variantName}. Upload is not available yet, and nothing will
-          be saved.
-        </p>
-      </div>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled
-        aria-label={`Add images or video to ${variantName}`}
-      >
-        <Plus />
-        Add media
-      </Button>
-    </div>
-  );
-}
-
 export function DraftEditor({
   draft,
-  onPublishReadinessChange,
 }: {
   draft: ExactItemVersion;
-  onPublishReadinessChange?: (ready: boolean) => void;
 }) {
   const definitions = useCategoryAttributes(draft.category_id);
   const saveAttributes = useSaveAttributes(draft.item_id, draft.version_id);
@@ -284,30 +255,6 @@ export function DraftEditor({
   const dimensionSelectionSaved =
     selectedDimensionKeys.length === currentDimensionKeys.length &&
     selectedDimensionKeys.every((key) => currentDimensionKeys.includes(key));
-  const requiredDimensionsSaved = requiredDimensionKeys.every((key) =>
-    currentDimensionKeys.includes(key),
-  );
-  const needsVariants = (draft.variant_dimensions ?? []).length > 0;
-  const publishBlockers = [
-    ...(!draft.title?.trim() ? ["Item title"] : []),
-    ...(!draft.description?.trim() ? ["Item description"] : []),
-    ...requiredAttributes
-      .filter(
-        (definition) =>
-          !hasAttributeValue(attributeMap.get(definition.attribute_key)),
-      )
-      .map((definition) => definition.display_name),
-    ...(!requiredDimensionsSaved
-      ? ["Save required variant dimensions"]
-      : !dimensionSelectionSaved
-        ? ["Save variant dimensions"]
-        : []),
-    ...(needsVariants && !draft.variants.length ? ["At least one variant"] : []),
-  ];
-  const canPublish = definitions.isSuccess && publishBlockers.length === 0;
-  useEffect(() => {
-    onPublishReadinessChange?.(canPublish);
-  }, [canPublish, onPublishReadinessChange]);
 
   const setAttributeValue = (
     key: string,
@@ -705,6 +652,7 @@ export function DraftEditor({
                       return (
                         <div
                           key={definition.attribute_key}
+                          id={`specification-${definition.attribute_key}`}
                           className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
                         >
                           <div>
@@ -783,6 +731,7 @@ export function DraftEditor({
                       return (
                         <div
                           key={attribute.attribute_key}
+                          id={`specification-${definition.attribute_key}`}
                           className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
                         >
                           <div>
@@ -940,7 +889,7 @@ export function DraftEditor({
       </Card>
 
       {orderedDimensions.length ? (
-        <Card>
+        <Card id="variant-dimensions">
           <CardHeader>
             <CardTitle>Variant dimensions</CardTitle>
             <CardDescription>
@@ -1063,7 +1012,7 @@ export function DraftEditor({
       ) : null}
 
       {selectedDimensions.length || draft.variants.length ? (
-        <Card>
+        <Card id="variants">
           <CardHeader>
             <CardTitle>Variants</CardTitle>
             <CardDescription>
@@ -1107,9 +1056,6 @@ export function DraftEditor({
                             ? ` · SKU ${variant.seller_sku}`
                             : ""}
                         </p>
-                        <VariantMediaSlot
-                          variantName={variant.display_name}
-                        />
                       </div>
                       <Button
                         type="button"
@@ -1301,7 +1247,6 @@ export function DraftEditor({
                   />
                 </div>
               </div>
-              <VariantMediaSlot variantName="this variant" />
               {!dimensionSelectionSaved ? (
                 <p role="status" className="text-sm text-muted-foreground">
                   Save your dimension selection before adding a variant.
@@ -1341,32 +1286,6 @@ export function DraftEditor({
         </Card>
       ) : null}
 
-      {definitions.error || definitions.isPending ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          Category requirements must load before this draft can be published.
-        </p>
-      ) : publishBlockers.length ? (
-        <div
-          role="status"
-          className="rounded-lg border border-warning/30 bg-warning/5 p-4 text-sm"
-        >
-          <p className="font-semibold">Still needed before publishing</p>
-          <ul className="mt-2 list-inside list-disc text-muted-foreground">
-            {publishBlockers.map((blocker) => (
-              <li key={blocker}>{blocker}</li>
-            ))}
-          </ul>
-        </div>
-      ) : definitions.isPending ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          Checking category requirements…
-        </p>
-      ) : (
-        <p role="status" className="flex items-center gap-2 text-sm text-success">
-          <Check className="size-4" />
-          Required specifications and variants are complete.
-        </p>
-      )}
       {notice ? (
         <p role="status" className="text-sm text-muted-foreground">
           {notice}
