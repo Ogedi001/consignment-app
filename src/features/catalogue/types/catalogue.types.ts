@@ -49,12 +49,15 @@ export type AttributeValue = {
   attribute_key: string;
   controlled_value_code: string | null;
   value: unknown;
+  custom_value?: string | null;
+  custom_value_status?: "UNREVIEWED" | "APPROVED" | "REJECTED" | null;
   data_type?: AttributeDataType;
 };
 export type AttributeInput = {
   attribute_key: string;
   value?: unknown;
   controlled_value_code?: string;
+  custom_value?: string;
 };
 export type VariantCharacteristic = {
   attribute_key: string;
@@ -66,7 +69,7 @@ export type ItemCondition = "NEW" | "USED" | "REFURBISHED" | "OTHER";
 export type ItemSummary = {
   version_id: string;
   version_number: number;
-  status: "DRAFT" | "PUBLISHED" | "SUPERSEDED";
+  status: "DRAFT" | "PUBLISHED" | "SUPERSEDED" | "DISCARDED";
   category: Pick<
     Category,
     "category_id" | "category_key" | "display_name"
@@ -117,7 +120,7 @@ export type ExactItemVersion = {
   attributes: AttributeValue[];
   variant_dimensions: VariantDimension[];
   variants: Variant[];
-  selectability: "SELECTABLE" | Record<string, string>;
+  selectability: "Selectable" | { NotSelectable: string };
 };
 export type CanonicalDraft = {
   item_id: string;

@@ -334,3 +334,28 @@ export function useItemLifecycle(
     onSuccess: () => refresh(client, itemId),
   });
 }
+
+/** Commands with no request body, but the same aggregate concurrency contract. */
+export function useUnpublishItem(itemId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (aggregateVersion: number) =>
+      api<ApiEnvelope<unknown>>(`/api/catalog/items/${itemId}/unpublish`, {
+        method: "POST",
+        headers: headers(aggregateVersion),
+      }),
+    onSuccess: () => refresh(client, itemId),
+  });
+}
+
+export function useDiscardDraft(itemId: string, versionId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (aggregateVersion: number) =>
+      api<ApiEnvelope<unknown>>(
+        `/api/catalog/items/${itemId}/drafts/${versionId}/discard`,
+        { method: "POST", headers: headers(aggregateVersion) },
+      ),
+    onSuccess: () => refresh(client, itemId),
+  });
+}

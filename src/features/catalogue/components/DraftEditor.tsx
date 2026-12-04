@@ -35,7 +35,7 @@ import type {
   VariantDimension,
 } from "../types";
 
-type AttributeDraftValue = { value: string };
+type AttributeDraftValue = { value: string; custom: boolean };
 type VariantDraftValue = { value: string; custom: boolean };
 
 const friendlyError = (error: unknown) =>
@@ -68,8 +68,8 @@ function EditorInput({
   onChange,
 }: {
   definition: AttributeDefinition;
-  value: string;
-  onChange: (value: string) => void;
+  value: AttributeDraftValue;
+  onChange: (value: AttributeDraftValue) => void;
 }) {
   const canChoose = definition.value_policy !== "FREEFORM";
 
@@ -78,13 +78,13 @@ function EditorInput({
       <div className="grid gap-2">
         <select
           aria-label={definition.display_name}
-          value={value}
+          value={value.custom ? "__custom__" : value.value}
           onChange={(event) => {
-            onChange(event.target.value);
+            onChange({ value: event.target.value === "__custom__" ? "" : event.target.value, custom: event.target.value === "__custom__" });
           }}
           className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
         >
-          {definition.allowed_values.length ? (
+          {definition.allowed_values.length || definition.value_policy === "CONTROLLED_WITH_CUSTOM" ? (
             <>
               <option value="">Select an option</option>
               {definition.allowed_values.map((option) => (
@@ -92,6 +92,9 @@ function EditorInput({
                   {option.display_name}
                 </option>
               ))}
+              {definition.value_policy === "CONTROLLED_WITH_CUSTOM" ? (
+                <option value="__custom__">Enter a custom value</option>
+              ) : null}
             </>
           ) : (
             <option value="" disabled>
@@ -99,6 +102,14 @@ function EditorInput({
             </option>
           )}
         </select>
+        {value.custom ? (
+          <Input
+            aria-label={`${definition.display_name} custom value`}
+            value={value.value}
+            onChange={(event) => onChange({ value: event.target.value, custom: true })}
+            placeholder="Enter a custom value"
+          />
+        ) : null}
       </div>
     );
   }
@@ -109,8 +120,8 @@ function EditorInput({
         <input
           type="checkbox"
           aria-label={definition.display_name}
-          checked={value === "true"}
-          onChange={(event) => onChange(String(event.target.checked))}
+          checked={value.value === "true"}
+          onChange={(event) => onChange({ value: String(event.target.checked), custom: false })}
           className="size-4 accent-primary"
         />
         Yes
@@ -129,8 +140,8 @@ function EditorInput({
       }
       step={definition.data_type === "DECIMAL" ? "any" : undefined}
       aria-label={definition.display_name}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
+      value={value.value}
+      onChange={(event) => onChange({ value: event.target.value, custom: false })}
     />
   );
 }
@@ -142,7 +153,7 @@ function displayAttributeValue(
   return (
     definition.allowed_values.find(
       (option) => option.value_code === value.controlled_value_code,
-    )?.display_name ?? valueText(value)
+    )?.display_name ?? value.custom_value ?? valueText(value)
   );
 }
 
@@ -188,6 +199,7 @@ export function DraftEditor({
   >({});
   const [variantName, setVariantName] = useState("");
   const [variantSku, setVariantSku] = useState("");
+  const [pendingVariantRemoval, setPendingVariantRemoval] = useState<string | null>(null);
   const [notice, setNotice] = useState<string>();
 
   const attributeMap = useMemo(
@@ -271,6 +283,7 @@ export function DraftEditor({
             controlled_value_code: null,
             value: "",
           }),
+        custom: update.custom ?? current[key]?.custom ?? false,
       },
     }));
 
@@ -278,8 +291,11 @@ export function DraftEditor({
     const stored = attributeMap.get(key);
     const local = attributeValues[key];
     if (local) return local;
-    if (!stored) return { value: "" };
-    return { value: stored.controlled_value_code ?? valueText(stored) };
+    if (!stored) return { value: "", custom: false };
+    return {
+      value: stored.custom_value ?? stored.controlled_value_code ?? valueText(stored),
+      custom: Boolean(stored.custom_value),
+    };
   };
 
   const toAttributeInput = (
@@ -289,6 +305,9 @@ export function DraftEditor({
     const raw = value.value.trim();
     if (!raw) return null;
     if (definition.value_policy !== "FREEFORM") {
+      if (value.custom && definition.value_policy === "CONTROLLED_WITH_CUSTOM") {
+        return { attribute_key: definition.attribute_key, custom_value: raw };
+      }
       if (
         !definition.allowed_values.some((option) => option.value_code === raw)
       ) {
@@ -329,6 +348,8 @@ export function DraftEditor({
         attribute_key: attribute.attribute_key,
         ...(attribute.controlled_value_code
           ? { controlled_value_code: attribute.controlled_value_code }
+          : attribute.custom_value
+            ? { custom_value: attribute.custom_value }
           : { value: attribute.value }),
       }));
     try {
@@ -506,13 +527,13 @@ export function DraftEditor({
   };
 
   const removeVariant = async (variantId: string) => {
-    if (!window.confirm("Remove this variant from the draft?")) return;
     try {
       await deleteVariant.mutateAsync({
         variantId,
         aggregateVersion: draft.aggregate_version,
       });
       setNotice("Variant removed.");
+      setPendingVariantRemoval(null);
     } catch (error) {
       setNotice(friendlyError(error));
     }
@@ -666,12 +687,8 @@ export function DraftEditor({
                               <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
                                 <EditorInput
                                   definition={definition}
-                                  value={value.value}
-                                  onChange={(next) =>
-                                    setAttributeValue(definition.attribute_key, {
-                                      value: next,
-                                    })
-                                  }
+                                  value={value}
+                                  onChange={(next) => setAttributeValue(definition.attribute_key, next)}
                                 />
                                 <Button
                                   type="button"
@@ -742,12 +759,8 @@ export function DraftEditor({
                               <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
                                 <EditorInput
                                   definition={definition}
-                                  value={value.value}
-                                  onChange={(next) =>
-                                    setAttributeValue(definition.attribute_key, {
-                                      value: next,
-                                    })
-                                  }
+                                  value={value}
+                                  onChange={(next) => setAttributeValue(definition.attribute_key, next)}
                                 />
                                 <div className="flex gap-2">
                                   <Button
@@ -844,10 +857,8 @@ export function DraftEditor({
                     <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
                       <EditorInput
                         definition={definitionMap.get(chosen)!}
-                        value={getAttributeDraft(chosen).value}
-                        onChange={(next) =>
-                          setAttributeValue(chosen, { value: next })
-                        }
+                        value={getAttributeDraft(chosen)}
+                        onChange={(next) => setAttributeValue(chosen, next)}
                       />
                       <div className="flex gap-2">
                         <Button
@@ -1062,9 +1073,7 @@ export function DraftEditor({
                         size="sm"
                         variant="ghost"
                         aria-label={`Remove ${variant.display_name}`}
-                        onClick={() =>
-                          void removeVariant(variant.variant_id)
-                        }
+                        onClick={() => setPendingVariantRemoval(variant.variant_id)}
                         disabled={deleteVariant.isPending}
                       >
                         {deleteVariant.isPending ? (
@@ -1290,6 +1299,18 @@ export function DraftEditor({
         <p role="status" className="text-sm text-muted-foreground">
           {notice}
         </p>
+      ) : null}
+      {pendingVariantRemoval ? (
+        <section role="alertdialog" aria-modal="true" aria-labelledby="remove-variant-title" className="fixed inset-0 z-50 grid place-items-center bg-brand-navy/35 p-4">
+          <div className="w-full max-w-md rounded-xl bg-background p-6 shadow-xl">
+            <h2 id="remove-variant-title" className="text-lg font-bold">Remove this variant?</h2>
+            <p className="mt-2 text-sm text-muted-foreground">This removes the option from the working draft only. You can add it again later if needed.</p>
+            <div className="mt-5 flex justify-end gap-3">
+              <Button type="button" variant="outline" onClick={() => setPendingVariantRemoval(null)}>Cancel</Button>
+              <Button type="button" variant="destructive" onClick={() => void removeVariant(pendingVariantRemoval)} disabled={deleteVariant.isPending}>Remove variant</Button>
+            </div>
+          </div>
+        </section>
       ) : null}
     </div>
   );
