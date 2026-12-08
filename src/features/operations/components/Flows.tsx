@@ -14,29 +14,19 @@ import {
 import { formatMoney, getOrder, getPublicOrder } from "../data";
 import { PageHeading } from "./Pages";
 
-const steps = ["item", "buyer", "protection", "review", "complete"];
+const steps = ["participants", "items", "terms", "fulfilment", "obligations", "review", "complete"];
 const copy: Record<string, [string, string]> = {
-  item: ["What is being protected?", "Describe the item and its agreed value."],
-  buyer: [
-    "Who is the other party?",
-    "Add the buyer so they can review the transaction.",
-  ],
-  protection: [
-    "Set protection terms",
-    "Make delivery and confirmation conditions clear.",
-  ],
-  review: [
-    "Review transaction",
-    "Confirm the details before inviting the buyer.",
-  ],
-  complete: [
-    "Transaction created",
-    "The buyer can now review and pay through the protected flow.",
-  ],
+  participants: ["Participants", "Define the buyer, seller and optional consignor."],
+  items: ["Items", "Use a Catalogue snapshot or describe a private trade."],
+  terms: ["Commercial terms", "Set quantity, unit price, currency and agreed obligations."],
+  fulfilment: ["Fulfilment and logistics", "Define how and by whom the goods will move."],
+  obligations: ["Obligations and returns", "Separate contractual duties from payment promises."],
+  review: ["Review and propose", "Review the exact terms before submitting the proposal."],
+  complete: ["Draft proposal ready", "The draft is ready for review; no backend proposal has been submitted."],
 };
 export function CreateTransaction({ step }: { step: string }) {
   const index = Math.max(0, steps.indexOf(step));
-  const [title, description] = copy[step] ?? copy.item;
+  const [title, description] = copy[step] ?? copy.participants;
   const previous = index
     ? `/transactions/create/${steps[index - 1]}`
     : "/orders";
@@ -74,36 +64,34 @@ export function CreateTransaction({ step }: { step: string }) {
                 </p>
               </div>
             ) : step === "review" ? (
-              <div className="space-y-3 text-sm">
-                <p className="font-semibold">Vintage camera kit</p>
-                <p className="text-muted-foreground">Buyer: Maya Okafor</p>
-                <p className="text-muted-foreground">
-                  Protected total: ₦480,000
-                </p>
+              <div className="grid gap-3 text-sm">
+                <div className="flex justify-between gap-4"><span className="text-muted-foreground">Buyer</span><strong>Maya Okafor</strong></div>
+                <div className="flex justify-between gap-4"><span className="text-muted-foreground">Seller</span><strong>Jordan Lee</strong></div>
+                <div className="flex justify-between gap-4"><span className="text-muted-foreground">Item</span><strong>Vintage camera kit</strong></div>
+                <div className="flex justify-between gap-4 border-t border-border pt-3"><span className="text-muted-foreground">Goods total</span><strong>₦480,000</strong></div>
+                <p className="mt-2 rounded-lg bg-surface p-3 text-muted-foreground">This review proposes exact terms. Acceptance and commitment are separate actions and require the future Order API.</p>
               </div>
             ) : (
-              <div>
-                <label className="grid gap-2 text-sm font-semibold">
-                  {step === "item"
-                    ? "Item details"
-                    : step === "buyer"
-                      ? "Buyer email or phone"
-                      : "Delivery confirmation condition"}
-                  <Input
-                    placeholder={
-                      step === "item"
-                        ? "e.g. Vintage camera kit"
-                        : step === "buyer"
-                          ? "buyer@example.com"
-                          : "Buyer confirms delivery"
-                    }
-                  />
-                </label>
-                {step === "item" ? (
-                  <Link href="/catalogue" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">
-                    Choose an item from your catalogue
-                  </Link>
-                ) : null}
+              <div className="grid gap-4">
+                {step === "participants" ? <>
+                  <label className="grid gap-2 text-sm font-semibold">Buyer<Input placeholder="Maya Okafor" /></label>
+                  <label className="grid gap-2 text-sm font-semibold">Seller<Input placeholder="Jordan Lee" /></label>
+                  <label className="grid gap-2 text-sm font-semibold">Consignor <span className="font-normal text-muted-foreground">(optional)</span><Input placeholder="No consignor" /></label>
+                </> : step === "items" ? <>
+                  <Link href="/catalogue" className="rounded-lg border border-border p-4 text-sm font-semibold text-primary hover:bg-surface">Choose a Catalogue representation</Link>
+                  <label className="grid gap-2 text-sm font-semibold">Private description <Input placeholder="Describe the trade item" /></label>
+                  <label className="grid gap-2 text-sm font-semibold">Agreed quantity <Input type="number" min="1" defaultValue="1" /></label>
+                </> : step === "terms" ? <>
+                  <div className="grid gap-4 sm:grid-cols-2"><label className="grid gap-2 text-sm font-semibold">Currency<select className="h-11 rounded-lg border border-input px-3"><option>NGN</option></select></label><label className="grid gap-2 text-sm font-semibold">Unit price <Input type="number" defaultValue="480000" /></label></div>
+                  <p className="text-xs leading-5 text-muted-foreground">Goods total is kept separate from charges, taxes and the eventual payment obligation. Tax treatment is not assumed.</p>
+                </> : step === "fulfilment" ? <>
+                  <label className="grid gap-2 text-sm font-semibold">Fulfilment allocation <Input type="number" min="1" defaultValue="1" /></label>
+                  <label className="grid gap-2 text-sm font-semibold">Arranged by<select className="h-11 rounded-lg border border-input px-3"><option>Seller</option><option>Buyer</option><option>Consignor</option></select></label>
+                </> : <>
+                  <label className="grid gap-2 text-sm font-semibold">Contractual obligation <Input placeholder="Buyer confirms receipt" /></label>
+                  <label className="grid gap-2 text-sm font-semibold">Cancellation arrangement<select className="h-11 rounded-lg border border-input px-3"><option>To be agreed</option><option>Mutual agreement</option></select></label>
+                  <label className="grid gap-2 text-sm font-semibold">Return policy<select className="h-11 rounded-lg border border-input px-3"><option>To be agreed</option><option>Limited returns</option><option>Returns not allowed</option></select></label>
+                </>}
               </div>
             )}
             <div className="mt-7 flex justify-between gap-3">
@@ -141,7 +129,7 @@ export function PaymentPage({ orderId }: { orderId: string }) {
         {order ? (
           <Card>
             <CardHeader>
-              <CardTitle>{order.item}</CardTitle>
+              <CardTitle>{order.subject}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4 text-sm">
               <div className="flex justify-between">
@@ -151,12 +139,12 @@ export function PaymentPage({ orderId }: { orderId: string }) {
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Item total</span>
                 <span className="font-semibold">
-                  {formatMoney(order.total)}
+                  {formatMoney(order.amountPayableMinor)}
                 </span>
               </div>
               <div className="flex justify-between border-t border-border pt-4">
                 <span className="font-semibold">Total entering escrow</span>
-                <span className="font-bold">{formatMoney(order.total)}</span>
+                <span className="font-bold">{formatMoney(order.amountPayableMinor)}</span>
               </div>
               <div className="rounded-lg bg-surface p-3 leading-6 text-muted-foreground">
                 <ShieldCheck className="mb-2 size-5 text-primary" />
@@ -197,7 +185,7 @@ export function ConfirmDeliveryPage({
             <CardContent className="pt-6">
               <CheckCircle2 className="size-8 text-success" />
               <h2 className="mt-4 text-xl font-bold">
-                Delivery confirmed for {order.item}
+                Acceptance confirmation for {order.subject}
               </h2>
               <p className="mt-2 text-sm leading-6 text-muted-foreground">
                 This development flow does not change the protected transaction
@@ -229,7 +217,7 @@ export function ConfirmDeliveryPage({
       >
         <Card>
           <CardHeader>
-            <CardTitle>{order.item}</CardTitle>
+            <CardTitle>{order.subject}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-5">
             <dl className="grid gap-3 text-sm">
@@ -239,7 +227,7 @@ export function ConfirmDeliveryPage({
               </div>
               <div className="flex justify-between gap-4">
                 <dt className="text-muted-foreground">Protected amount</dt>
-                <dd className="font-semibold">{formatMoney(order.total)}</dd>
+                <dd className="font-semibold">{formatMoney(order.amountPayableMinor)}</dd>
               </div>
               <div className="flex justify-between gap-4">
                 <dt className="text-muted-foreground">Seller</dt>
@@ -294,7 +282,7 @@ export function PublicOrder({ token, order }: { token: string; order: NonNullabl
           <p className="text-sm font-semibold text-primary">
             Protected transaction
           </p>
-          <h1 className="mt-2 text-2xl font-bold">{order.item}</h1>
+          <h1 className="mt-2 text-2xl font-bold">{order.subject}</h1>
           <p className="mt-2 text-muted-foreground">
             A private transaction shared with you.
           </p>
@@ -305,7 +293,7 @@ export function PublicOrder({ token, order }: { token: string; order: NonNullabl
             </div>
             <div className="flex justify-between gap-4">
               <dt className="text-muted-foreground">Total</dt>
-              <dd className="font-semibold">{formatMoney(order.total)}</dd>
+              <dd className="font-semibold">{formatMoney(order.amountPayableMinor)}</dd>
             </div>
             <div className="flex justify-between gap-4">
               <dt className="text-muted-foreground">Protection</dt>

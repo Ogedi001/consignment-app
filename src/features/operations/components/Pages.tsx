@@ -33,11 +33,11 @@ export function HomePage() {
       <section className="mb-8 rounded-xl border border-warning/30 bg-warning/5 p-5">
         <p className="text-sm font-semibold text-amber-800">Action required</p>
         <h2 className="mt-1 text-xl font-bold">
-          Confirm delivery for {attention.item}
+          Record goods acceptance for {attention.subject}
         </h2>
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-          {formatMoney(attention.total)} remains protected until you confirm
-          delivery or report an issue.
+          {formatMoney(attention.amountPayableMinor)} remains commercially protected.
+          Review the handover and inspection before recording acceptance.
         </p>
         <Button asChild className="mt-5">
           <Link href={`/orders/${attention.id}`}>
@@ -58,12 +58,12 @@ export function HomePage() {
                 href={`/orders/${order.id}`}
               >
                 <div>
-                  <p className="font-semibold">{order.item}</p>
+                  <p className="font-semibold">{order.subject}</p>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    {order.id} · {formatMoney(order.total)}
+                    {order.orderNumber} · {formatMoney(order.amountPayableMinor)}
                   </p>
                 </div>
-                <Status status={order.status} />
+                <Status status={order.commercialState} />
               </Link>
             ))}
             <Link
@@ -154,7 +154,7 @@ export function MessagesPage({
       title={conversationId ? "Conversation" : "Messages"}
       description={
         conversationId
-          ? `About ${conversationOrder.id} · ${conversationOrder.item}`
+          ? `About ${conversationOrder.orderNumber} · ${conversationOrder.subject}`
           : "Messages tied to your transactions."
       }
     >

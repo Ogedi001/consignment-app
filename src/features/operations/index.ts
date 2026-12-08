@@ -20,4 +20,5 @@ export {
 } from "./components/Flows";
 export { SupportPage, DisputesPage, DisputePage } from "./components/Support";
 export { SettingsPage } from "./components/Settings";
-export { getConversationOrder, getOrder, getPublicOrder } from "./data";
+export { getConversationOrder, getOrder, getPublicOrder, localOrderDataProvider } from "./data";
+export type { OrderDataProvider } from "./data";

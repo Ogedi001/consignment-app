@@ -1,4 +1,9 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { CreateTransaction } from "@/features/operations";
-const steps = new Set(["item", "buyer", "protection", "review", "complete"]);
-export default async function Page({ params }: { params: Promise<{ step: string }> }) { const { step } = await params; if (!steps.has(step)) notFound(); return <CreateTransaction step={step} />; }
+const steps = new Set(["participants", "items", "terms", "fulfilment", "obligations", "review", "complete"]);
+export default async function Page({ params }: { params: Promise<{ step: string }> }) {
+  const { step } = await params;
+  if (step === "item") redirect("/transactions/create/items");
+  if (!steps.has(step)) notFound();
+  return <CreateTransaction step={step} />;
+}
